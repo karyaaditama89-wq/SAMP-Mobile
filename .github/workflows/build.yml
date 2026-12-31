@@ -52,7 +52,11 @@ jobs:
           mkdir -p ../keys
           [ -f ../keys/new.jks ] || keytool -genkeypair -keystore ../keys/new.jks -storepass 123123 -keypass 123123 -alias key0 -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=test"
       - run: chmod +x gradlew
-      - run: ./gradlew assembleDebug --stacktrace
+      - name: Build
+        run: |
+          ./gradlew assembleDebug > log.txt 2>&1 && exit 0
+          grep -E -A4 "error:|What went wrong|undefined" log.txt | head -40
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: apk
