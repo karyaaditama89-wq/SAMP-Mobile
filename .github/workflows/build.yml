@@ -30,22 +30,29 @@ jobs:
                       return None
                   cur = os.path.join(cur, part if part in hit else hit[0])
               return cur if os.path.isfile(cur) else None
-          files = [os.path.join(p, f) for p, _, fs in os.walk(root) for f in fs if f.endswith((".h", ".hpp", ".c", ".cpp"))]
-          for src in files:
-              text = open(src, errors="ignore").read()
-              for inc in re.findall(r'^\s*#\s*include\s*"([^"]+)"', text, re.M):
-                  bases = [os.path.dirname(src)] + [os.path.join(root, d) for d in dirs]
-                  if any(os.path.isfile(os.path.join(b, inc)) for b in bases):
+          pat = re.compile(rb'^([ \t]*#[ \t]*include[ \t]*")([^"\r\n]+)(")', re.M)
+          for p, _, fs in os.walk(root):
+              for f in fs:
+                  if not f.endswith((".h", ".hpp", ".c", ".cpp", ".inl")):
                       continue
-                  for b in bases:
-                      real = find(b, inc)
-                      if real:
-                          want = os.path.normpath(os.path.join(b, inc))
-                          os.makedirs(os.path.dirname(want), exist_ok=True)
-                          if not os.path.lexists(want):
-                              os.symlink(os.path.abspath(real), want)
-                              print("FIX", want, "->", real)
-                          break
+                  src = os.path.join(p, f)
+                  def fix(m):
+                      raw = m.group(2).decode(errors="surrogateescape")
+                      inc = raw.replace("\\", "/")
+                      bases = [p] + [os.path.join(root, d) for d in dirs]
+                      if any(os.path.isfile(os.path.join(b, raw)) for b in bases):
+                          return m.group(0)
+                      for b in bases:
+                          real = find(b, inc)
+                          if real:
+                              new = os.path.relpath(real, p)
+                              print("FIX", src, inc, "->", new)
+                              return m.group(1) + new.encode(errors="surrogateescape") + m.group(3)
+                      return m.group(0)
+                  old = open(src, "rb").read()
+                  data = pat.sub(fix, old)
+                  if data != old:
+                      open(src, "wb").write(data)
           EOF
           python3 -I /tmp/fix.py
       - run: |
